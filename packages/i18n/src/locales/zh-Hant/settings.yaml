@@ -341,6 +341,10 @@ pages:
         section:
           provider-selection:
             description: Select the suitable speech recognition provider
+          confidence-threshold:
+            title: 置信度閾值
+            description: 根據 avg_logprob 過濾低置信度的轉錄結果，值越接近 0 越嚴格。僅適用於基於文件的轉錄（如 Whisper）。
+            disabled: 已停用
     memory-long-term:
       description: 長期記憶
       title: 長期記憶
