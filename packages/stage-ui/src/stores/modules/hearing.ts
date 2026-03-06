@@ -40,6 +40,13 @@ interface HearingTranscriptionInvokeOptions {
   providerOptions?: Record<string, unknown>
 }
 
+export function filterTranscriptionByConfidence(
+  segments: Array<{ text: string, avg_logprob: number }>,
+  threshold: number,
+): string {
+  return segments.filter(s => s.avg_logprob >= threshold).map(s => s.text).join('').trim()
+}
+
 const STREAM_TRANSCRIPTION_EXECUTORS: Record<string, StreamTranscription> = {
   'aliyun-nls-transcription': streamAliyunTranscription,
   // Web Speech API is handled specially in transcribeForMediaStream since it works directly with MediaStream
@@ -56,6 +63,7 @@ export const useHearingStore = defineStore('hearing-store', () => {
   const transcriptionModelSearchQuery = refManualReset<string>('')
   const autoSendEnabled = useLocalStorageManualReset<boolean>('settings/hearing/auto-send-enabled', false)
   const autoSendDelay = useLocalStorageManualReset<number>('settings/hearing/auto-send-delay', 2000) // Default 2 seconds
+  const confidenceThreshold = useLocalStorageManualReset<number>('settings/hearing/confidence-threshold', -3)
 
   // Computed properties
   const availableProvidersMetadata = computed(() => allAudioTranscriptionProvidersMetadata.value)
@@ -118,6 +126,7 @@ export const useHearingStore = defineStore('hearing-store', () => {
     transcriptionModelSearchQuery.reset()
     autoSendEnabled.reset()
     autoSendDelay.reset()
+    confidenceThreshold.reset()
   }
 
   async function transcription(
@@ -181,11 +190,20 @@ export const useHearingStore = defineStore('hearing-store', () => {
       throw new Error('File input is required for transcription.')
     }
 
+    const useVerboseJson = !format && confidenceThreshold.value > -3
     const response = await generateTranscription({
       ...provider.transcription(model, options?.providerOptions),
       file: normalizedInput.file,
-      responseFormat: format,
+      responseFormat: useVerboseJson ? 'verbose_json' : format,
     })
+
+    if (useVerboseJson && response.segments) {
+      return {
+        mode: 'generate',
+        ...response,
+        text: filterTranscriptionByConfidence(response.segments, confidenceThreshold.value),
+      }
+    }
 
     return {
       mode: 'generate',
@@ -201,6 +219,7 @@ export const useHearingStore = defineStore('hearing-store', () => {
     transcriptionModelSearchQuery,
     autoSendEnabled,
     autoSendDelay,
+    confidenceThreshold,
 
     supportsModelListing,
     providerModels,
